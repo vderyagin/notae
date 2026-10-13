@@ -240,6 +240,7 @@ function prepareDocument(path: string, generation: number) {
   buildToc();
   clearHighlights(contentEl);
   if (currentQuery) highlightText(contentEl, currentQuery);
+  trackWideBlocks();
   void renderMermaidDiagrams(generation);
 }
 
@@ -460,6 +461,40 @@ function enhanceCodeBlocks() {
     });
     wrapper.append(button);
   });
+}
+
+const wideBlockSelector = ".markdown-table-wrapper, .markdown-mermaid, details";
+
+// Wide blocks may grow past their parent; center those on the text column
+// rather than on a list item or quote they are nested in.
+function placeWideBlocks() {
+  const column = contentEl.getBoundingClientRect();
+  const columnCenter = column.left + column.width / 2;
+  contentEl.querySelectorAll<HTMLElement>(wideBlockSelector).forEach((block) => {
+    const parent = block.parentElement;
+    block.style.removeProperty("--wide-shift");
+    if (!parent || parent.closest("details[open]")) return;
+    const style = getComputedStyle(parent);
+    const left =
+      parent.getBoundingClientRect().left + parent.clientLeft + parseFloat(style.paddingLeft);
+    const right =
+      left + parent.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const width = block.offsetWidth;
+    if (width <= right - left + 0.5) return;
+    const shift = Math.min(left, Math.max(right - width, columnCenter - width / 2)) - left;
+    if (Math.abs(shift) >= 0.5) block.style.setProperty("--wide-shift", `${shift}px`);
+  });
+}
+
+const wideBlockObserver = new ResizeObserver(() => placeWideBlocks());
+
+function trackWideBlocks() {
+  wideBlockObserver.disconnect();
+  wideBlockObserver.observe(contentEl);
+  contentEl
+    .querySelectorAll<HTMLElement>(wideBlockSelector)
+    .forEach((block) => wideBlockObserver.observe(block));
+  placeWideBlocks();
 }
 
 function enhanceTables() {
@@ -950,6 +985,7 @@ async function renderMermaidDiagrams(generation: number) {
       actions.append(navigation, expand, toggleSource, copy);
       source.replaceWith(diagram);
       diagram.append(actions, viewport, source);
+      trackWideBlocks();
       if (typeof bindFunctions === "function") bindFunctions(diagram);
     } catch (error) {
       source.classList.add("markdown-mermaid-error");

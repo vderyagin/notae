@@ -23,6 +23,18 @@ The drawer should have a bordered surface and a distinct summary bar.
 
 </details>
 
+<details>
+<summary>Wide drawer</summary>
+
+A drawer holding a wide table grows to fit it when opened, while this paragraph
+keeps wrapping inside the drawer instead of stretching it.
+
+| Identifier | Description                                                         | Owner         | Status      | Created    | Updated    | Tags                      |
+| :--------- | :------------------------------------------------------------------ | :------------ | :---------- | :--------- | :--------- | :------------------------ |
+| NT-003     | A deliberately long description that keeps the column from wrapping | Documentation | In progress | 2026-01-04 | 2026-09-12 | rendering, tables, layout |
+
+</details>
+
 ## Sortable and resizable table
 
 | Name  | Count | Language   |

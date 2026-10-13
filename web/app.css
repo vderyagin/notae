@@ -529,6 +529,7 @@ body.app-resizing {
 
 .content details {
   margin: 1em 0;
+  margin-left: var(--wide-shift, 0px);
   border: 1px solid #dfe2e5;
   border-radius: 6px;
   background-color: #fcfcfd;
@@ -562,6 +563,46 @@ body.app-resizing {
   margin-right: 0.8em;
 }
 
+.content details[open]:has(.markdown-table-wrapper, .markdown-mermaid) {
+  width: max-content;
+  min-width: 100%;
+  max-width: calc(100cqw - 2 * var(--wide-gutter));
+}
+
+.content
+  details[open]:has(.markdown-table-wrapper, .markdown-mermaid)
+  :not(
+    .markdown-table-wrapper,
+    .markdown-table-wrapper *,
+    .markdown-mermaid,
+    .markdown-mermaid *,
+    :has(.markdown-table-wrapper, .markdown-mermaid)
+  ) {
+  contain: inline-size;
+}
+
+.content details[open] :is(.markdown-table-wrapper, .markdown-mermaid) {
+  --wide-shift: 0px;
+  min-width: 100%;
+  max-width: 100%;
+}
+
+.content details[open] > summary ~ :is(.markdown-table-wrapper, .markdown-mermaid) {
+  min-width: calc(100% - 1.6em);
+  max-width: calc(100% - 1.6em);
+}
+
+.content details[open] .markdown-mermaid {
+  width: calc(var(--diagram-natural-width, 100cqw) + 2em + 2px);
+}
+
+.content details[open] details[open]:has(.markdown-table-wrapper, .markdown-mermaid) {
+  --wide-shift: 0px;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+}
+
 .content ul,
 .content ol {
   margin: 1em 0;
@@ -578,13 +619,11 @@ body.app-resizing {
 }
 
 .markdown-table-wrapper {
-  position: relative;
-  left: 50%;
   width: max-content;
   min-width: 100%;
   max-width: calc(100cqw - 2 * var(--wide-gutter));
+  margin-left: var(--wide-shift, 0px);
   overflow-x: auto;
-  transform: translateX(-50%);
 }
 
 .markdown-table-wrapper table {
@@ -677,7 +716,8 @@ body.markdown-resizing-columns {
   );
   position: relative;
   width: var(--diagram-width);
-  margin: 1em 0 1em calc((100% - var(--diagram-width)) / 2);
+  margin: 1em 0;
+  margin-left: var(--wide-shift, 0px);
   border: 1px solid #dfe2e5;
   border-radius: 6px;
   background-color: #fff;
