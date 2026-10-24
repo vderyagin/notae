@@ -1,3 +1,5 @@
+default: build
+
 format:
     bun run format
 

@@ -51,7 +51,7 @@ just check
 just test
 ```
 
-`just build` runs the full quality gate before producing the executable.
+`just check` runs the quality gate. `just build` produces the executable.
 
 To embed the Bun runtime and produce a native standalone executable instead:
 
