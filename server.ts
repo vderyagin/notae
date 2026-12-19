@@ -343,7 +343,7 @@ function startServer() {
     try {
       return serve({ port, fetch: handleRequest });
     } catch (error) {
-      if ((error as { code?: string }).code !== "EADDRINUSE") throw error;
+      if (!(error instanceof Error && "code" in error && error.code === "EADDRINUSE")) throw error;
       console.log(`Port ${port} is in use`);
     }
   }

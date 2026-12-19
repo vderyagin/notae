@@ -9,19 +9,19 @@ import {
   type TreeNode,
 } from "./tree.ts";
 
-function mustElement<T extends Element>(selector: string): T {
-  const element = document.querySelector<T>(selector);
-  if (!element) throw new Error(`Missing required element: ${selector}`);
+function mustElement<T extends Element>(selector: string, type: { new (): T }): T {
+  const element = document.querySelector(selector);
+  if (!(element instanceof type)) throw new Error(`Missing required element: ${selector}`);
   return element;
 }
 
-const treeEl = mustElement<HTMLElement>("#tree");
-const searchInput = mustElement<HTMLInputElement>("#search");
-const statusEl = mustElement<HTMLElement>("#status");
-const contentEl = mustElement<HTMLElement>("#content");
-const viewerEl = mustElement<HTMLElement>(".viewer");
-const tocEl = mustElement<HTMLElement>("#toc");
-const tocListEl = mustElement<HTMLElement>("#toc-list");
+const treeEl = mustElement("#tree", HTMLElement);
+const searchInput = mustElement("#search", HTMLInputElement);
+const statusEl = mustElement("#status", HTMLElement);
+const contentEl = mustElement("#content", HTMLElement);
+const viewerEl = mustElement(".viewer", HTMLElement);
+const tocEl = mustElement("#toc", HTMLElement);
+const tocListEl = mustElement("#toc-list", HTMLElement);
 const narrowLayout = window.matchMedia("(max-width: 900px)");
 
 let fullTree: TreeNode[] = [];
@@ -43,11 +43,13 @@ mermaid.initialize({
   suppressErrorRendering: true,
 });
 
-const debounce = <Args extends unknown[]>(fn: (...args: Args) => void, delay = 150) => {
+const debounce = <Args extends unknown[]>(fn: (...args: Args) => Promise<void>, delay = 150) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return (...args: Args) => {
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => fn(...args), delay);
+    timer = setTimeout(() => {
+      void fn(...args);
+    }, delay);
   };
 };
 
@@ -141,6 +143,23 @@ function renderTree() {
     : `${count} markdown file${count === 1 ? "" : "s"}`;
 }
 
+function hasLayout(db: object): db is { getData(): unknown } {
+  return "getData" in db && typeof db.getData === "function";
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isTreeNode(value: unknown): value is TreeNode {
+  if (!isRecord(value) || typeof value.name !== "string" || typeof value.path !== "string")
+    return false;
+  return (
+    value.type === "file" ||
+    (value.type === "dir" && Array.isArray(value.children) && value.children.every(isTreeNode))
+  );
+}
+
 type OpenFileOptions = {
   updateUrl?: boolean;
   replace?: boolean;
@@ -150,8 +169,10 @@ type OpenFileOptions = {
 async function fetchTree(options: { openInitial?: boolean } = {}) {
   const res = await fetch("/api/tree");
   if (!res.ok) throw new Error("Could not load the Markdown tree");
-  const data = (await res.json()) as { tree?: TreeNode[] };
-  fullTree = data.tree || [];
+  const data: unknown = await res.json();
+  if (!isRecord(data) || !Array.isArray(data.tree) || !data.tree.every(isTreeNode))
+    throw new Error("Invalid Markdown tree");
+  fullTree = data.tree;
   if (currentQuery) await runSearch(currentQuery);
   else {
     matchedSet = new Set<string>();
@@ -181,8 +202,14 @@ async function runSearch(query: string) {
 
   const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
   if (!res.ok) throw new Error("Search failed");
-  const data = (await res.json()) as { matches?: string[] };
-  matchedSet = new Set(data.matches || []);
+  const data: unknown = await res.json();
+  if (
+    !isRecord(data) ||
+    !Array.isArray(data.matches) ||
+    !data.matches.every((path: unknown) => typeof path === "string")
+  )
+    throw new Error("Invalid search results");
+  matchedSet = new Set(data.matches);
   filteredTree = filterTree(fullTree, matchedSet);
   renderTree();
 }
@@ -205,7 +232,8 @@ async function openFile(path: string, options: OpenFileOptions = {}) {
   try {
     const res = await fetch(`/api/render?path=${encodeURIComponent(path)}`);
     if (!res.ok) throw new Error(await res.text());
-    const data = (await res.json()) as { html?: string };
+    const data: unknown = await res.json();
+    if (!isRecord(data) || typeof data.html !== "string") throw new Error("Invalid document");
     if (generation !== renderGeneration) return;
 
     contentEl.innerHTML = data.html || "<p>No content.</p>";
@@ -267,7 +295,9 @@ function highlightText(root: HTMLElement, query: string) {
   });
 
   const nodes: Text[] = [];
-  while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+  while (walker.nextNode()) {
+    if (walker.currentNode instanceof Text) nodes.push(walker.currentNode);
+  }
 
   nodes.forEach((node) => {
     const text = node.nodeValue ?? "";
@@ -448,7 +478,8 @@ function enhanceCodeBlocks() {
     button.title = "Copy code to clipboard";
     button.setAttribute("aria-label", "Copy code to clipboard");
     let timer = 0;
-    button.addEventListener("click", async () => {
+    button.addEventListener("click", () => void copyCode());
+    async function copyCode() {
       const copied = await copyText(pre.textContent);
       clearTimeout(timer);
       button.dataset.state = copied ? "copied" : "failed";
@@ -457,7 +488,7 @@ function enhanceCodeBlocks() {
         delete button.dataset.state;
         button.textContent = "Copy";
       }, 1500);
-    });
+    }
     wrapper.append(button);
   });
 }
@@ -514,8 +545,9 @@ function enhanceTables() {
     if (!table.dataset.columnsSized) {
       const tableWidth = table.getBoundingClientRect().width;
       headers.forEach((header, index) => {
-        const column = colgroup.children.item(index) as HTMLTableColElement | null;
-        if (column) column.style.width = `${header.getBoundingClientRect().width}px`;
+        const column = colgroup.children.item(index);
+        if (column instanceof HTMLTableColElement)
+          column.style.width = `${header.getBoundingClientRect().width}px`;
       });
       table.style.tableLayout = "fixed";
       table.style.width = `${tableWidth}px`;
@@ -525,8 +557,8 @@ function enhanceTables() {
   };
 
   const resizeColumn = (table: HTMLTableElement, columnIndex: number, delta: number) => {
-    const column = prepareColumns(table).children.item(columnIndex) as HTMLTableColElement | null;
-    if (!column) return;
+    const column = prepareColumns(table).children.item(columnIndex);
+    if (!(column instanceof HTMLTableColElement)) return;
     const oldWidth = parseFloat(column.style.width);
     const newWidth = Math.max(minimumColumnWidth, oldWidth + delta);
     const tableWidth = table.getBoundingClientRect().width;
@@ -732,7 +764,20 @@ async function buildMermaidGraph(svg: SVGSVGElement, sourceText: string): Promis
   let layout: { nodes?: LayoutItem[]; edges?: LayoutItem[] } | undefined;
   try {
     const { db } = await mermaid.mermaidAPI.getDiagramFromText(sourceText);
-    layout = (db as { getData?: () => typeof layout }).getData?.();
+    if (!hasLayout(db)) return graph;
+    const value: unknown = db.getData();
+    if (!isRecord(value)) return graph;
+    const items = (list: unknown): LayoutItem[] =>
+      Array.isArray(list)
+        ? list.filter(
+            (item: unknown): item is LayoutItem =>
+              isRecord(item) &&
+              ["id", "start", "end"].every(
+                (key) => item[key] === undefined || typeof item[key] === "string",
+              ),
+          )
+        : [];
+    layout = { nodes: items(value.nodes), edges: items(value.edges) };
   } catch {
     return graph;
   }
@@ -921,7 +966,8 @@ async function renderMermaidDiagrams(generation: number) {
         viewport.hidden = showSource;
         source.hidden = !showSource;
       });
-      copy.addEventListener("click", async () => {
+      copy.addEventListener("click", () => void copyDiagramCode());
+      async function copyDiagramCode() {
         const copied = await copyText(sourceText);
         copy.dataset.state = copied ? "copied" : "failed";
         copy.setAttribute(
@@ -934,7 +980,7 @@ async function renderMermaidDiagrams(generation: number) {
           copy.setAttribute("aria-label", "Copy Mermaid code");
           copy.replaceChildren(makeIcon(mermaidIcons.copy));
         }, 1500);
-      });
+      }
 
       const dialog = document.createElement("dialog");
       dialog.className = "markdown-mermaid-dialog";
@@ -996,7 +1042,7 @@ async function renderMermaidDiagrams(generation: number) {
 }
 
 function buildToc() {
-  const tocHandle = mustElement<HTMLElement>("#toc-resize-handle");
+  const tocHandle = mustElement("#toc-resize-handle", HTMLElement);
   tocHeadings = Array.from(
     contentEl.querySelectorAll<HTMLHeadingElement>("h1, h2, h3, h4, h5, h6"),
   );
@@ -1184,7 +1230,9 @@ searchInput.addEventListener(
 );
 
 window.addEventListener("popstate", (event) => {
-  const path = event.state?.path || getPathFromUrl();
+  const state: unknown = event.state;
+  const path =
+    isRecord(state) && typeof state.path === "string" && state.path ? state.path : getPathFromUrl();
   if (path && path !== currentPath)
     void openFile(path, { updateUrl: false, hash: window.location.hash });
   else if (window.location.hash) jumpToHash(window.location.hash, false);
@@ -1236,11 +1284,11 @@ function installResizer(handle: HTMLElement, options: ResizerOptions) {
   });
 }
 
-const sidebarEl = mustElement<HTMLElement>("#sidebar");
-const sidebarToggle = mustElement<HTMLButtonElement>("#sidebar-toggle");
+const sidebarEl = mustElement("#sidebar", HTMLElement);
+const sidebarToggle = mustElement("#sidebar-toggle", HTMLButtonElement);
 
 function setSidebarHidden(hidden: boolean) {
-  mustElement<HTMLElement>(".app").classList.toggle("sidebar-hidden", hidden);
+  mustElement(".app", HTMLElement).classList.toggle("sidebar-hidden", hidden);
   const label = hidden ? "Show sidebar" : "Hide sidebar";
   sidebarToggle.setAttribute("aria-expanded", String(!hidden));
   sidebarToggle.setAttribute("aria-label", label);
@@ -1262,8 +1310,8 @@ sidebarToggle.addEventListener("click", () => {
   }
 });
 
-const sidebarResizeHandle = mustElement<HTMLElement>("#resize-handle");
-const tocResizeHandle = mustElement<HTMLElement>("#toc-resize-handle");
+const sidebarResizeHandle = mustElement("#resize-handle", HTMLElement);
+const tocResizeHandle = mustElement("#toc-resize-handle", HTMLElement);
 installResizer(sidebarResizeHandle, {
   axis: "x",
   cursor: "col-resize",
@@ -1283,7 +1331,7 @@ installResizer(tocResizeHandle, {
   onDelta(delta) {
     const sidebarBox = sidebarEl.getBoundingClientRect();
     const currentHeight = treeEl.getBoundingClientRect().height;
-    const searchHeight = mustElement<HTMLElement>("#sidebar .search").offsetHeight;
+    const searchHeight = mustElement("#sidebar .search", HTMLElement).offsetHeight;
     const available = sidebarBox.height - searchHeight - 17;
     treeEl.style.flex = "none";
     const height = Math.min(Math.max(currentHeight + delta, 60), available - 60);

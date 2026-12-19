@@ -2,7 +2,7 @@
 printWidth = 100
 
 [lint]
-typeAware = false
+typeAware = true
 ignorePatterns = ["dist/**"]
 maxWarnings = 0
 
