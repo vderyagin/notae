@@ -423,14 +423,13 @@ async function copyText(text: string): Promise<boolean> {
     staging.className = "clipboard-staging";
     document.body.append(staging);
     staging.select();
-    let copied = false;
     try {
-      copied = document.execCommand("copy");
+      return document.execCommand("copy");
     } catch {
-      copied = false;
+      return false;
+    } finally {
+      staging.remove();
     }
-    staging.remove();
-    return copied;
   }
 }
 

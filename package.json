@@ -10,10 +10,10 @@
     "check": "bun run check-format && bun run lint && bun run typecheck && bun test",
     "start": "bun run server.ts",
     "dev": "bun --watch run server.ts",
-    "format": "oxfmt",
-    "check-format": "oxfmt --check",
-    "lint": "oxlint .",
-    "typecheck": "tsc --noEmit",
+    "format": "bun fmt",
+    "check-format": "bun fmt --check",
+    "lint": "bun lint --no-script --report-unused-disable-directives",
+    "typecheck": "bun check --no-script",
     "test": "bun test"
   },
   "dependencies": {
@@ -22,9 +22,9 @@
     "mermaid": "^12.0.0"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.2",
-    "oxfmt": "^0.68.0",
-    "oxlint": "^1.83.0",
-    "typescript": "^7.0.2"
+    "@types/bun": "^1.4.2"
+  },
+  "engines": {
+    "bun": ">=1.5.0"
   }
 }

@@ -352,7 +352,7 @@ function startServer() {
       ? `Ports ${firstPort}-${lastPort} are all in use; pick one with --port`
       : "Pick another port with --port",
   );
-  process.exit(1);
+  return process.exit(1);
 }
 
 const server = startServer();

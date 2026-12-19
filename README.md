@@ -42,8 +42,8 @@ root.
 
 ## Development
 
-The browser and server sources are TypeScript. The quality gate runs Oxfmt,
-Oxlint, strict TypeScript checking, and the Bun test suite:
+Development requires Bun 1.5.0 or later. Bun checks formatting, lints the browser
+and server sources, checks strict TypeScript types, and runs the tests.
 
 ```sh
 just format
